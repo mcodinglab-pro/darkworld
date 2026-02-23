@@ -1,0 +1,1809 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>다크 월드 탐험 - 델타룬 스타일 RPG</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Galmuri11&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a12;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Press Start 2P', 'Galmuri11', monospace;
+    overflow: hidden;
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.08) 2px,rgba(0,0,0,0.08) 4px);
+    pointer-events: none;
+    z-index: 1000;
+  }
+  #game-wrapper {
+    position: relative;
+    border: 4px solid #fff;
+    border-radius: 4px;
+    box-shadow: 0 0 30px rgba(100,60,255,0.4), 0 0 60px rgba(100,60,255,0.2), inset 0 0 30px rgba(0,0,0,0.5);
+    background: #000;
+  }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #dialog-box {
+    display: none;
+    position: absolute;
+    bottom: 12px; left: 12px; right: 12px;
+    background: #000;
+    border: 3px solid #fff;
+    border-radius: 6px;
+    padding: 16px 20px;
+    color: #fff;
+    font-size: 11px;
+    line-height: 1.8;
+    z-index: 100;
+    min-height: 80px;
+  }
+  #dialog-box .speaker { color: #ffff00; margin-bottom: 6px; font-size: 10px; }
+  #dialog-box .text { color: #fff; font-size: 10px; }
+  #dialog-box .prompt { color: #888; font-size: 8px; margin-top: 8px; animation: blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+  /* HUD */
+  #hud {
+    position: absolute; top: 8px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    z-index: 50; pointer-events: none;
+  }
+  .hud-left, .hud-right { display: flex; flex-direction: column; gap: 4px; }
+  .hud-item { color: #fff; font-size: 8px; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; white-space: nowrap; }
+  .hp-bar {
+    display: inline-block; width: 70px; height: 8px;
+    background: #333; border: 1px solid #fff; border-radius: 2px;
+    overflow: hidden; vertical-align: middle; margin-left: 4px;
+  }
+  .hp-fill { height: 100%; background: #ffff00; transition: width 0.3s; }
+
+  /* Inventory */
+  #inventory-panel {
+    display: none;
+    position: absolute;
+    top: 50%; left: 50%; transform: translate(-50%,-50%);
+    background: rgba(0,0,0,0.95);
+    border: 3px solid #fff;
+    border-radius: 8px;
+    padding: 20px;
+    color: #fff;
+    z-index: 300;
+    min-width: 340px;
+    max-height: 400px;
+    overflow-y: auto;
+  }
+  #inventory-panel h2 { font-size: 12px; color: #ffff00; margin-bottom: 12px; text-align: center; }
+  .inv-section { margin-bottom: 14px; }
+  .inv-section h3 { font-size: 9px; color: #aaa; margin-bottom: 6px; border-bottom: 1px solid #333; padding-bottom: 4px; }
+  .inv-item {
+    font-size: 8px; padding: 4px 8px; margin: 2px 0;
+    background: rgba(255,255,255,0.05); border-radius: 3px;
+    cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+  }
+  .inv-item:hover { background: rgba(255,255,255,0.15); }
+  .inv-item .use-btn { color: #0f0; font-size: 7px; }
+  .inv-item .equipped { color: #ffff00; font-size: 7px; }
+  .inv-item .key-tag { color: #88f; font-size: 7px; }
+  #inv-close { font-size: 8px; color: #888; text-align: center; margin-top: 8px; }
+
+  /* Mobile controls */
+  #mobile-controls {
+    display: none; position: absolute; bottom: 8px; left: 50%;
+    transform: translateX(-50%); z-index: 200;
+  }
+  .dpad { display: grid; grid-template-columns: 44px 44px 44px; grid-template-rows: 44px 44px 44px; gap: 2px; }
+  .dpad button {
+    background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3);
+    border-radius: 6px; color: #fff; font-size: 18px; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  .dpad button:active { background: rgba(255,255,255,0.35); }
+  .dpad .empty { visibility: hidden; }
+
+  /* Title screen */
+  #title-screen {
+    position: absolute; inset: 0; background: #000;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    z-index: 500; animation: fadeIn 1s;
+  }
+  @keyframes fadeIn { from{opacity:0;} to{opacity:1;} }
+  #title-screen h1 {
+    font-family: 'Press Start 2P', monospace; font-size: 28px; color: #fff;
+    text-shadow: 0 0 10px #7c5cfc, 0 0 20px #7c5cfc, 0 0 40px #5c3cdc;
+    margin-bottom: 12px; letter-spacing: 4px;
+    animation: titleGlow 2s ease-in-out infinite alternate;
+  }
+  @keyframes titleGlow {
+    from{text-shadow:0 0 10px #7c5cfc,0 0 20px #7c5cfc;}
+    to{text-shadow:0 0 20px #af8fff,0 0 40px #7c5cfc,0 0 60px #5c3cdc;}
+  }
+  #title-screen .subtitle { font-size: 10px; color: #aaa; margin-bottom: 40px; }
+  #title-screen .start-btn {
+    font-family: 'Press Start 2P', monospace; font-size: 12px; color: #ffff00;
+    background: none; border: none; cursor: pointer; animation: blink 1.2s infinite;
+  }
+  #title-screen .controls-info { position: absolute; bottom: 20px; font-size: 8px; color: #666; text-align: center; line-height: 2; }
+
+  /* Transition & Ending */
+  #transition-overlay { display:none; position:absolute; inset:0; background:#000; z-index:400; }
+  @keyframes transitionFade { 0%{opacity:0;} 50%{opacity:1;} 100%{opacity:0;} }
+
+  #ending-screen {
+    display: none; position: absolute; inset: 0; background: #000;
+    flex-direction: column; justify-content: center; align-items: center;
+    z-index: 600; color: #fff; text-align: center;
+  }
+  #ending-screen h1 { font-size: 18px; color: #ffff00; margin-bottom: 16px; animation: titleGlow 2s infinite alternate; }
+  #ending-screen p { font-size: 9px; line-height: 2.2; color: #ccc; }
+  #ending-screen .stats { margin: 20px 0; font-size: 8px; color: #aaa; line-height: 2.5; }
+  #ending-screen button {
+    font-family: 'Press Start 2P', monospace; font-size: 10px;
+    color: #ffff00; background: none; border: 2px solid #ffff00;
+    padding: 10px 24px; cursor: pointer; border-radius: 4px; margin-top: 20px;
+  }
+  #ending-screen button:hover { background: rgba(255,255,0,0.15); }
+
+  /* Damage flash */
+  #damage-flash {
+    display: none; position: absolute; inset: 0;
+    background: rgba(255,0,0,0.3); z-index: 150; pointer-events: none;
+  }
+
+  #minimap {
+    position: absolute; top: 50px; right: 12px;
+    border: 1px solid rgba(255,255,255,0.4); border-radius: 3px;
+    z-index: 50; pointer-events: none; opacity: 0.7;
+  }
+
+  @media (max-width: 600px) {
+    #mobile-controls { display: block; }
+    #dialog-box { bottom: 120px; font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+<div id="game-wrapper">
+  <canvas id="game" width="640" height="480"></canvas>
+
+  <div id="hud">
+    <div class="hud-left">
+      <div class="hud-item">❤ HP <span class="hp-bar"><span class="hp-fill" id="hp-fill" style="width:100%"></span></span> <span id="hp-text">100/100</span></div>
+      <div class="hud-item">⚔<span id="atk-val">0</span> 🛡<span id="def-val">0</span></div>
+    </div>
+    <div class="hud-right">
+      <div class="hud-item" id="map-name" style="color:#aaa;"></div>
+      <div class="hud-item" id="map-number" style="color:#666;"></div>
+    </div>
+  </div>
+
+  <div id="buff-bar" style="position:absolute;top:38px;left:10px;z-index:50;pointer-events:none;"></div>
+
+  <canvas id="minimap" width="100" height="75"></canvas>
+
+  <div id="dialog-box">
+    <div class="speaker" id="dialog-speaker"></div>
+    <div class="text" id="dialog-text"></div>
+    <div class="prompt">▼ Z키 또는 터치</div>
+  </div>
+
+  <div id="inventory-panel">
+    <h2>🎒 인벤토리</h2>
+    <div id="inv-content"></div>
+    <div id="inv-close">I키로 닫기</div>
+  </div>
+
+  <div id="codex-panel" style="display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.97);border:3px solid #fff;border-radius:8px;padding:16px;color:#fff;z-index:300;width:360px;max-height:420px;overflow-y:auto;">
+    <h2 style="font-size:11px;color:#ffff00;margin-bottom:10px;text-align:center;">📖 도감 & 🏆 업적</h2>
+    <div id="codex-content"></div>
+  </div>
+
+  <div id="title-screen">
+    <h1>DARK WORLD</h1>
+    <div class="subtitle">다크 월드 탐험</div>
+    <button class="start-btn" onclick="startGame()">PRESS Z TO START</button>
+    <div class="controls-info">
+      이동: 방향키 / WASD &nbsp;|&nbsp; 대화: Z키<br>
+      달리기: SHIFT + 이동 &nbsp;|&nbsp; 인벤토리: I키<br>
+      도감/업적: C키
+    </div>
+  </div>
+
+  <div id="transition-overlay"></div>
+  <div id="damage-flash"></div>
+
+  <div id="ending-screen">
+    <h1>🌟 축하합니다! 🌟</h1>
+    <p>다크 월드에 평화가 찾아왔습니다.</p>
+    <p>당신의 용기가 세계를 구했습니다.</p>
+    <div class="stats">
+      <div>⏱ 플레이 시간: <span id="end-time">0:00</span></div>
+      <div>🎁 수집 아이템: <span id="end-items">0</span>개</div>
+      <div>🗺 탐험한 맵: <span id="end-maps">0</span>/10</div>
+      <div>🏆 업적: 도감/업적은 I키, C키로 확인!</div>
+    </div>
+    <button onclick="restartGame()">다시 시작</button>
+  </div>
+
+  <div id="mobile-controls">
+    <div class="dpad">
+      <button class="empty"></button>
+      <button ontouchstart="mobileDir('up')" ontouchend="mobileStop('up')">▲</button>
+      <button class="empty"></button>
+      <button ontouchstart="mobileDir('left')" ontouchend="mobileStop('left')">◀</button>
+      <button onclick="interactMobile()">Z</button>
+      <button ontouchstart="mobileDir('right')" ontouchend="mobileStop('right')">▶</button>
+      <button class="empty"></button>
+      <button ontouchstart="mobileDir('down')" ontouchend="mobileStop('down')">▼</button>
+      <button class="empty"></button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  🎮 다크 월드 탐험 - 델타룬 스타일 필드 탐험 게임 (확장판)
+//  학생 수업/프로젝트용 - 순수 HTML/CSS/JS
+// ============================================================
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimap');
+const minimapCtx = minimapCanvas.getContext('2d');
+
+// ── 게임 상수 ──
+const TILE = 32;
+const COLS = 20;
+const ROWS = 15;
+const SPEED = 2.5;
+const SPRINT_MULT = 1.8;
+
+// ── 타일 종류 ──
+// 🔧 학생 수정 포인트: 새로운 타일 추가 가능!
+const TILES = {
+  FLOOR: 0, WALL: 1, WATER: 2, FLOWER: 3, DOOR: 4,
+  NPC: 5, SAVE: 6, CHEST: 7, TREE: 8,
+  LAVA: 9, ICE: 10, ENEMY: 11, SEAL: 12, SEALED_DOOR: 13, BOOKSHELF: 14,
+  TRAP: 15,   // 함정 (디버프 발동, 투시 안경으로 표시)
+};
+
+// ── 아이템 데이터베이스 ──
+// 🔧 학생 수정 포인트: 새 아이템을 추가해보세요!
+const ITEM_DB = {
+  // ── 회복 아이템 ──
+  '다크 캔디':           { type:'heal', hp:20, desc:'HP +20', emoji:'🍬', rarity:'common' },
+  '수상한 차':           { type:'heal', hp:35, desc:'HP +35', emoji:'🍵', rarity:'common' },
+  '하트 도넛':           { type:'heal', hp:50, desc:'HP +50', emoji:'🍩', rarity:'uncommon' },
+  '전설의 영웅 샌드위치': { type:'heal', hp:999, desc:'HP 전체 회복', emoji:'🥪', rarity:'legendary' },
+  '별조각 사탕':         { type:'heal', hp:30, desc:'HP +30', emoji:'⭐', rarity:'common' },
+  '무지개 주스':         { type:'heal', hp:70, desc:'HP +70', emoji:'🌈', rarity:'rare' },
+  // ── 버프 아이템 ── (일시적 능력 강화)
+  '파워 드링크':     { type:'buff', buff:'atkUp', value:10, duration:600, desc:'공격력+10 (10초)', emoji:'💪', rarity:'uncommon' },
+  '철벽 물약':       { type:'buff', buff:'defUp', value:10, duration:600, desc:'방어력+10 (10초)', emoji:'🧱', rarity:'uncommon' },
+  '스피드 부츠':     { type:'buff', buff:'speedUp', value:1.5, duration:480, desc:'이속 UP (8초)', emoji:'👟', rarity:'rare' },
+  '유령 망토':       { type:'buff', buff:'ghost', value:1, duration:360, desc:'벽 통과 (6초)', emoji:'👻', rarity:'legendary' },
+  '보호의 오라':     { type:'buff', buff:'shield', value:1, duration:480, desc:'무적 (8초)', emoji:'🔰', rarity:'rare' },
+  '거인의 심장':     { type:'buff', buff:'maxHpUp', value:30, duration:900, desc:'최대HP+30 (15초)', emoji:'❤️‍🔥', rarity:'rare' },
+  '해독제':          { type:'buff', buff:'cure', value:0, duration:0, desc:'독/둔화 해제', emoji:'💊', rarity:'common' },
+  // ── 탐험 보조 ──
+  '나침반':       { type:'buff', buff:'compass', value:1, duration:900, desc:'상자위치 표시 (15초)', emoji:'🧭', rarity:'uncommon' },
+  '투시 안경':    { type:'buff', buff:'reveal', value:1, duration:600, desc:'함정 표시 (10초)', emoji:'👓', rarity:'uncommon' },
+  '순간이동 구슬': { type:'special', special:'teleport', desc:'맵 입구로 이동', emoji:'🔵', rarity:'rare' },
+  '빛의 깃털':    { type:'special', special:'fullheal', desc:'HP 전체+상태이상 해제', emoji:'🪶', rarity:'legendary' },
+  // ── 장비 ──
+  '나무 검':         { type:'weapon', atk:5, desc:'공격력 +5', emoji:'🗡', rarity:'common' },
+  '수정 검':         { type:'weapon', atk:10, desc:'공격력 +10', emoji:'💎', rarity:'uncommon' },
+  '어둠의 검':       { type:'weapon', atk:20, desc:'공격력 +20', emoji:'⚔️', rarity:'rare' },
+  '전설의 빛나는 검': { type:'weapon', atk:30, desc:'공격력 +30', emoji:'✨', rarity:'legendary' },
+  '하얀 리본':       { type:'armor', def:5, desc:'방어력 +5', emoji:'🎀', rarity:'common' },
+  '용감한 방패':     { type:'armor', def:10, desc:'방어력 +10', emoji:'🛡', rarity:'uncommon' },
+  '드래곤 갑옷':     { type:'armor', def:20, desc:'방어력 +20', emoji:'🐉', rarity:'rare' },
+  // ── 열쇠 ──
+  '수정 열쇠':       { type:'key', desc:'미로의 잠긴 문을 연다', emoji:'🔑', rarity:'key' },
+  '도서관 패스':     { type:'key', desc:'도서관 입장 허가증', emoji:'📜', rarity:'key' },
+  '봉인석 조각':     { type:'key', desc:'봉인을 해제하는 돌', emoji:'🔮', rarity:'key' },
+  // ── 수집용 (도감) ──
+  '고대 동전':     { type:'collectible', desc:'빛바랜 옛 동전', emoji:'🪙', rarity:'collectible' },
+  '빛나는 조개':   { type:'collectible', desc:'바다의 축복이 깃든 조개', emoji:'🐚', rarity:'collectible' },
+  '용의 비늘':     { type:'collectible', desc:'전설의 용이 남긴 비늘', emoji:'🔥', rarity:'collectible' },
+  '달빛 꽃잎':     { type:'collectible', desc:'달빛에만 피는 꽃', emoji:'🌙', rarity:'collectible' },
+  '얼음 결정':     { type:'collectible', desc:'녹지 않는 영원한 얼음', emoji:'❄️', rarity:'collectible' },
+  '그림자 잉크':   { type:'collectible', desc:'어둠을 담은 잉크', emoji:'🖤', rarity:'collectible' },
+  '황금 열매':     { type:'collectible', desc:'전설의 나무의 열매', emoji:'🍎', rarity:'collectible' },
+  '별의 파편':     { type:'collectible', desc:'하늘에서 떨어진 파편', emoji:'💫', rarity:'collectible' },
+};
+
+// ── 함정 종류 (디버프) ──
+// 🔧 학생 수정 포인트: 함정 효과를 바꿔보세요!
+const TRAP_TYPES = {
+  poison:   { name:'독 함정', debuff:'poison', value:2, duration:300, msg:'☠️ 독에 걸렸다!' },
+  slow:     { name:'둔화 함정', debuff:'slow', value:0.4, duration:360, msg:'🐌 몸이 느려졌다!' },
+  weakness: { name:'약화 함정', debuff:'weakness', value:5, duration:480, msg:'💔 공격력이 떨어졌다!' },
+  confusion:{ name:'혼란 함정', debuff:'confusion', value:1, duration:240, msg:'😵 방향이 뒤집혔다!' },
+  darkness: { name:'암흑 함정', debuff:'darkness', value:1, duration:300, msg:'🌑 앞이 안 보인다!' },
+};
+
+// ── 업적 시스템 ──
+const ACHIEVEMENTS = [
+  { id:'first_step', name:'첫 발자국', desc:'게임 시작', icon:'👣', check:s=>s.started },
+  { id:'explorer_3', name:'탐험가', desc:'맵 3개 방문', icon:'🗺', check:s=>s.maps>=3 },
+  { id:'explorer_10', name:'세계 정복자', desc:'맵 10개 방문', icon:'🌍', check:s=>s.maps>=10 },
+  { id:'collector_5', name:'수집가', desc:'아이템 5종 수집', icon:'🎒', check:s=>s.items>=5 },
+  { id:'collector_15', name:'수집왕', desc:'아이템 15종 수집', icon:'👑', check:s=>s.items>=15 },
+  { id:'all_collect', name:'골동품 수집가', desc:'수집품 전부', icon:'🏅', check:s=>s.collectibles>=8 },
+  { id:'buff_master', name:'버프 마스터', desc:'버프 5번 사용', icon:'⚡', check:s=>s.buffsUsed>=5 },
+  { id:'seal_master', name:'봉인 해제자', desc:'봉인석 3개', icon:'🔮', check:s=>s.seals>=3 },
+  { id:'full_equip', name:'완전 무장', desc:'무기+방어구 장착', icon:'⚔️', check:s=>s.fullEquip },
+  { id:'game_clear', name:'전설의 영웅', desc:'게임 클리어!', icon:'🏆', check:s=>s.cleared },
+];
+
+// ── 맵별 색상 테마 ──
+// 🔧 학생 수정 포인트: 각 맵의 색상을 바꿔보세요!
+const MAP_THEMES = {
+  map1_start:    { floor: '#1e1e30', wall: '#3a3060', water: '#1a3a6a', accent: '#8080ff' },
+  map2_forest:   { floor: '#0e1a0e', wall: '#2a4a20', water: '#1a3a6a', accent: '#60ff60' },
+  map3_crystal:  { floor: '#1a1a30', wall: '#4a3080', water: '#2040a0', accent: '#a080ff' },
+  map4_maze:     { floor: '#1a1018', wall: '#503050', water: '#1a3a6a', accent: '#ff60ff' },
+  map5_library:  { floor: '#1a1610', wall: '#4a3a20', water: '#1a3a6a', accent: '#ffcc44' },
+  map6_lava:     { floor: '#1a0a0a', wall: '#4a2020', water: '#1a3a6a', accent: '#ff4400' },
+  map7_ice:      { floor: '#0e1a2a', wall: '#3060a0', water: '#1a3a6a', accent: '#80e0ff' },
+  map8_garden:   { floor: '#101a10', wall: '#2a5a2a', water: '#2060a0', accent: '#ffaacc' },
+  map9_castle:   { floor: '#0a0a14', wall: '#2a1a40', water: '#1a2050', accent: '#aa60ff' },
+  map10_throne:  { floor: '#0a0008', wall: '#3a1040', water: '#1a1050', accent: '#ff0044' },
+};
+
+// ── 맵 순서 (스토리 진행) ──
+const MAP_ORDER = [
+  'map1_start','map2_forest','map3_crystal','map4_maze','map5_library',
+  'map6_lava','map7_ice','map8_garden','map9_castle','map10_throne'
+];
+
+// ── 플레이어 ──
+const player = {
+  x:0, y:0, px:0, py:0,
+  dir:'down', frame:0, frameTimer:0, moving:false,
+  hp:100, maxHp:100, baseMaxHp:100,
+  atk:0, baseAtk:0, def:0, baseDef:0,
+  weapon:null, armor:null,
+  inventory:[],
+  speed:SPEED,
+  sliding:false, slideDir:null,
+  iframeTick:0,
+  sealCount:0,
+  visitedMaps: new Set(),
+  buffs: {},  // { buffName: {value, remaining, icon} }
+};
+
+// ── 게임 상태 ──
+let currentMap = 'map1_start';
+let gameStarted = false;
+let gameEnded = false;
+let dialogActive = false;
+let doorCooldown = false;
+let inventoryOpen = false;
+let invSelectedIdx = 0;
+let currentDialog = null;
+let dialogIndex = 0;
+let dialogCharIndex = 0;
+let dialogTimer = 0;
+let dialogCallback = null;
+let animTimer = 0;
+let particles = [];
+let startTime = 0;
+let currentTheme = MAP_THEMES.map1_start;
+let achievementsUnlocked = new Set();
+let darknessActive = false;
+let codexOpen = false;
+let statsData = { started:false, cleared:false, buffsUsed:0, trapsHit:0, itemsFound:new Set() };
+
+// ── 도감/업적 패널 ──
+function toggleCodex() {
+  if (gameEnded || !gameStarted) return;
+  codexOpen = !codexOpen;
+  const el = document.getElementById('codex-panel');
+  if (!el) return;
+  el.style.display = codexOpen ? 'block' : 'none';
+  if (codexOpen) renderCodex();
+}
+
+function renderCodex() {
+  let el = document.getElementById('codex-content');
+  if (!el) return;
+  const allItems = Object.keys(ITEM_DB);
+  const found = statsData.itemsFound;
+  const pct = Math.round((found.size / allItems.length) * 100);
+  let html = `<div style="text-align:center;font-size:8px;color:#aaa;margin-bottom:8px;">📖 아이템 도감: ${found.size}/${allItems.length} (${pct}%)</div>`;
+  for (const name of allItems) {
+    const d = ITEM_DB[name];
+    const isFound = found.has(name);
+    html += `<div style="font-size:7px;padding:3px 6px;margin:1px 0;background:rgba(255,255,255,${isFound?'0.06':'0.02'});border-radius:2px;display:flex;justify-content:space-between;">
+      <span style="color:${isFound?'#fff':'#555'}">${isFound ? d.emoji+' '+name : '??? 미발견'}</span>
+      <span style="color:#888;font-size:6px;">${isFound ? d.desc : '---'}</span></div>`;
+  }
+  html += `<div style="text-align:center;font-size:8px;color:#aaa;margin:12px 0 8px;">🏆 업적: ${achievementsUnlocked.size}/${ACHIEVEMENTS.length}</div>`;
+  for (const a of ACHIEVEMENTS) {
+    const done = achievementsUnlocked.has(a.id);
+    html += `<div style="font-size:7px;padding:4px 6px;margin:2px 0;background:rgba(${done?'255,255,0,0.06':'255,255,255,0.02'});border-radius:2px;border-left:3px solid ${done?'#ffff00':'#333'};">
+      <span style="color:${done?'#fff':'#666'}">${done?a.icon:'🔒'} ${a.name} - ${a.desc}</span>
+      ${done?'<span style="color:#ffff00;float:right;">⭐</span>':''}
+    </div>`;
+  }
+  html += '<div style="text-align:center;font-size:7px;color:#666;margin-top:8px;">C키로 닫기</div>';
+  el.innerHTML = html;
+}
+
+// ── 토스트 알림 ──
+function showToast(msg) {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:absolute;top:70px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.9);border:2px solid #ffff00;border-radius:6px;padding:6px 14px;font-size:8px;color:#fff;z-index:200;pointer-events:none;white-space:nowrap;animation:fadeIn 0.3s;';
+  el.textContent = msg;
+  document.getElementById('game-wrapper').appendChild(el);
+  setTimeout(() => el.remove(), 2500);
+}
+
+// ── 버프/디버프 시스템 ──
+function applyBuff(name, value, duration, icon) {
+  player.buffs[name] = { value, remaining:duration, icon };
+  showToast(`${icon} ${getBufLabel(name)} 활성화!`);
+}
+function removeBuff(name) { delete player.buffs[name]; }
+function hasBuff(name) { return player.buffs[name] && player.buffs[name].remaining > 0; }
+function getBufLabel(n) {
+  return { atkUp:'공격력UP', defUp:'방어력UP', speedUp:'이속UP', ghost:'유령모드',
+    shield:'보호막', maxHpUp:'최대HP UP', compass:'나침반', reveal:'투시',
+    poison:'독', slow:'둔화', weakness:'약화', confusion:'혼란', darkness:'암흑' }[n]||n;
+}
+
+function updateBuffs() {
+  for (const name in player.buffs) {
+    const b = player.buffs[name];
+    b.remaining--;
+    if (name === 'poison' && animTimer % 60 === 0) {
+      player.hp -= b.value; if (player.hp < 1) player.hp = 1; updateHUD();
+    }
+    if (b.remaining <= 0) { showToast(`${b.icon} ${getBufLabel(name)} 해제`); removeBuff(name); }
+  }
+  // 버프 효과 반영
+  player.atk = player.baseAtk + (hasBuff('atkUp') ? player.buffs.atkUp.value : 0)
+               - (hasBuff('weakness') ? player.buffs.weakness.value : 0);
+  player.atk = Math.max(0, player.atk);
+  player.def = player.baseDef + (hasBuff('defUp') ? player.buffs.defUp.value : 0);
+  player.maxHp = player.baseMaxHp + (hasBuff('maxHpUp') ? player.buffs.maxHpUp.value : 0);
+  if (player.hp > player.maxHp) player.hp = player.maxHp;
+  darknessActive = hasBuff('darkness');
+  updateHUD();
+  // 버프 바 렌더
+  let bhtml = '';
+  for (const n in player.buffs) {
+    const b = player.buffs[n]; const sec = Math.ceil(b.remaining/60);
+    const isDb = ['poison','slow','weakness','confusion','darkness'].includes(n);
+    bhtml += `<span style="display:inline-block;background:rgba(0,0,0,0.7);border:1px solid ${isDb?'#f44':'#4f4'};border-radius:4px;padding:1px 4px;font-size:10px;margin-right:3px;position:relative;">${b.icon}<span style="font-size:6px;color:#ff0;position:absolute;bottom:-2px;right:0;">${sec}</span></span>`;
+  }
+  document.getElementById('buff-bar').innerHTML = bhtml;
+}
+
+// ── 함정 발동 ──
+function triggerTrap(trapType) {
+  if (player.iframeTick > 0 || hasBuff('shield')) return;
+  const trap = TRAP_TYPES[trapType]; if (!trap || hasBuff(trap.debuff)) return;
+  statsData.trapsHit++;
+  const icons = {poison:'☠️',slow:'🐌',weakness:'💔',confusion:'😵',darkness:'🌑'};
+  applyBuff(trap.debuff, trap.value, trap.duration, icons[trap.debuff]||'⚠️');
+  showDialog('시스템', [trap.msg]);
+  player.iframeTick = 60;
+  checkAchievements();
+}
+
+// ── 업적 체크 ──
+function checkAchievements() {
+  const s = {
+    started:statsData.started, cleared:statsData.cleared,
+    maps:player.visitedMaps.size, items:statsData.itemsFound.size,
+    collectibles:[...statsData.itemsFound].filter(n=>ITEM_DB[n]&&ITEM_DB[n].type==='collectible').length,
+    buffsUsed:statsData.buffsUsed, seals:player.sealCount,
+    fullEquip:player.weapon!==null&&player.armor!==null,
+  };
+  for (const a of ACHIEVEMENTS) {
+    if (!achievementsUnlocked.has(a.id) && a.check(s)) {
+      achievementsUnlocked.add(a.id);
+      showToast(`🏆 업적: ${a.name}`);
+    }
+  }
+}
+
+// ── 입력 ──
+const keys = {};
+document.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if ((e.key === 'z' || e.key === 'Z') && !gameStarted && !gameEnded) startGame();
+  if ((e.key==='z'||e.key==='Z') && gameStarted && !inventoryOpen && !codexOpen) handleInteract();
+  if (e.key === 'i' || e.key === 'I') { if(!codexOpen) toggleInventory(); }
+  if (e.key === 'c' || e.key === 'C') { if(!inventoryOpen) toggleCodex(); }
+  if (e.key === ' ') e.preventDefault();
+  // 인벤토리 조작
+  if (inventoryOpen) {
+    if (e.key === 'ArrowUp') { invSelectedIdx = Math.max(0, invSelectedIdx - 1); renderInventory(); }
+    if (e.key === 'ArrowDown') { invSelectedIdx++; renderInventory(); }
+    if (e.key === 'z' || e.key === 'Z') useSelectedItem();
+  }
+});
+document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function mobileDir(dir) { keys[dir] = true; }
+function mobileStop(dir) { keys[dir] = false; }
+function interactMobile() { if (!gameStarted) startGame(); else handleInteract(); }
+
+// ── 인벤토리에 아이템 추가 ──
+function addItem(name) {
+  const existing = player.inventory.find(i => i.name === name);
+  if (existing) { existing.count++; }
+  else { player.inventory.push({ name, count: 1 }); }
+
+  const data = ITEM_DB[name];
+  if (!data) return;
+  statsData.itemsFound.add(name);
+
+  if (data.type === 'weapon' && data.atk > player.baseAtk) {
+    player.weapon = name; player.baseAtk = data.atk; player.atk = player.baseAtk;
+  }
+  if (data.type === 'armor' && data.def > player.baseDef) {
+    player.armor = name; player.baseDef = data.def; player.def = player.baseDef;
+  }
+  updateHUD();
+  checkAchievements();
+}
+
+// ── 아이템 사용 ──
+function useSelectedItem() {
+  const healItems = player.inventory.filter(i => {
+    const d = ITEM_DB[i.name];
+    return d && (d.type==='heal' || d.type==='buff' || d.type==='special');
+  });
+  if (invSelectedIdx >= healItems.length) return;
+  const item = healItems[invSelectedIdx];
+  const data = ITEM_DB[item.name];
+  if (!data) return;
+
+  if (data.type === 'heal') {
+    player.hp = Math.min(player.maxHp, player.hp + data.hp);
+    showToast(`${data.emoji} HP +${data.hp} 회복!`);
+  }
+  else if (data.type === 'buff') {
+    if (data.buff === 'cure') {
+      ['poison','slow','weakness','confusion','darkness'].forEach(d => removeBuff(d));
+      showToast('💊 상태이상 해제!');
+    } else {
+      const icons = {atkUp:'💪',defUp:'🧱',speedUp:'👟',ghost:'👻',shield:'🔰',maxHpUp:'❤️‍🔥',compass:'🧭',reveal:'👓'};
+      applyBuff(data.buff, data.value, data.duration, icons[data.buff]||'⚡');
+    }
+    statsData.buffsUsed++;
+  }
+  else if (data.type === 'special') {
+    if (data.special === 'teleport') {
+      const map = maps[currentMap];
+      player.x = map.playerStart.x; player.y = map.playerStart.y;
+      player.px = player.x*TILE; player.py = player.y*TILE;
+      player.sliding = false;
+      showToast('🔵 입구로 순간이동!');
+      spawnParticles(player.px+16,player.py+16,'#4444ff',25);
+    }
+    if (data.special === 'fullheal') {
+      player.hp = player.maxHp;
+      ['poison','slow','weakness','confusion','darkness'].forEach(d => removeBuff(d));
+      showToast('🪶 완전 회복!');
+    }
+  }
+  else return;
+
+  item.count--;
+  if (item.count <= 0) player.inventory = player.inventory.filter(i => i.name !== item.name);
+  updateHUD();
+  checkAchievements();
+  renderInventory();
+}
+
+// ── 인벤토리 표시 ──
+function toggleInventory() {
+  if (gameEnded || !gameStarted) return;
+  inventoryOpen = !inventoryOpen;
+  document.getElementById('inventory-panel').style.display = inventoryOpen ? 'block' : 'none';
+  if (inventoryOpen) { invSelectedIdx = 0; renderInventory(); }
+}
+
+function renderInventory() {
+  const el = document.getElementById('inv-content');
+  let html = '';
+  const all = player.inventory;
+  if (!all.length) { el.innerHTML = '<div style="text-align:center;font-size:9px;color:#666;padding:20px;">아이템이 없습니다</div>'; return; }
+
+  // 사용 가능 아이템 (회복+버프+특수)
+  const usable = all.filter(i => { const d=ITEM_DB[i.name]; return d&&(d.type==='heal'||d.type==='buff'||d.type==='special'); });
+  if (usable.length) {
+    html += '<div class="inv-section"><h3>🧪 사용 가능</h3>';
+    usable.forEach((item, idx) => {
+      const d = ITEM_DB[item.name];
+      const sel = idx === invSelectedIdx ? 'background:rgba(255,255,0,0.15);' : '';
+      html += `<div class="inv-item" style="${sel}" onclick="invSelectedIdx=${idx};useSelectedItem()">
+        <span>${d.emoji} ${item.name} x${item.count}</span>
+        <span class="use-btn">${d.desc} [Z]사용</span></div>`;
+    });
+    html += '</div>';
+  }
+
+  // 장비
+  const equips = all.filter(i => { const d=ITEM_DB[i.name]; return d&&(d.type==='weapon'||d.type==='armor'); });
+  if (equips.length) {
+    html += '<div class="inv-section"><h3>⚔️ 장비</h3>';
+    equips.forEach(item => {
+      const d = ITEM_DB[item.name];
+      const eq = (player.weapon===item.name||player.armor===item.name) ? '<span class="equipped">[장착]</span>' : '';
+      html += `<div class="inv-item"><span>${d.emoji} ${item.name}</span><span>${d.desc} ${eq}</span></div>`;
+    });
+    html += '</div>';
+  }
+
+  // 열쇠+수집
+  const others = all.filter(i => { const d=ITEM_DB[i.name]; return d&&(d.type==='key'||d.type==='collectible'); });
+  if (others.length) {
+    html += '<div class="inv-section"><h3>🔑 열쇠 & 📖 수집품</h3>';
+    others.forEach(item => {
+      const d = ITEM_DB[item.name];
+      const tag = d.type==='collectible' ? '수집용' : d.desc;
+      html += `<div class="inv-item"><span>${d.emoji} ${item.name} x${item.count}</span><span class="key-tag">${tag}</span></div>`;
+    });
+    html += '</div>';
+  }
+
+  // 도감 진행률
+  const totalItems = Object.keys(ITEM_DB).length;
+  const found = statsData.itemsFound.size;
+  html += `<div style="text-align:center;font-size:7px;color:#666;margin-top:8px;">📖 도감: ${found}/${totalItems} (${Math.round(found/totalItems*100)}%) | 🏆 업적: ${achievementsUnlocked.size}/${ACHIEVEMENTS.length}</div>`;
+
+  el.innerHTML = html;
+  if (invSelectedIdx >= usable.length) invSelectedIdx = Math.max(0, usable.length - 1);
+}
+
+// ── HUD 업데이트 ──
+function updateHUD() {
+  const pct = Math.max(0, (player.hp / player.maxHp) * 100);
+  document.getElementById('hp-fill').style.width = pct + '%';
+  document.getElementById('hp-fill').style.background = pct < 25 ? '#ff4444' : pct < 50 ? '#ffaa00' : '#ffff00';
+  document.getElementById('hp-text').textContent = `${Math.max(0,player.hp)}/${player.maxHp}`;
+  document.getElementById('atk-val').textContent = player.atk;
+  document.getElementById('def-val').textContent = player.def;
+  const mapIdx = MAP_ORDER.indexOf(currentMap) + 1;
+  document.getElementById('map-number').textContent = `${mapIdx}/10`;
+}
+
+// ── 데미지 처리 ──
+function takeDamage(amount) {
+  if (player.iframeTick > 0) return;
+  const actual = Math.max(1, amount - player.def);
+  player.hp -= actual;
+  player.iframeTick = 60; // 1초 무적
+  updateHUD();
+  // 빨간 플래시
+  const flash = document.getElementById('damage-flash');
+  flash.style.display = 'block';
+  setTimeout(() => flash.style.display = 'none', 150);
+  // 사망 체크
+  if (player.hp <= 0) {
+    player.hp = player.maxHp;
+    showDialog('시스템', ['💀 쓰러졌다...', '세이브 포인트에서 다시 시작합니다.']);
+    // 맵 시작점으로 복귀
+    const map = maps[currentMap];
+    player.x = map.playerStart.x;
+    player.y = map.playerStart.y;
+    player.px = player.x * TILE;
+    player.py = player.y * TILE;
+    player.sliding = false;
+    updateHUD();
+  }
+}
+
+// ── 맵 데이터 ──
+// 🔧 학생 수정 포인트: 맵 배열의 숫자를 바꿔서 맵을 디자인하세요!
+const maps = {
+  // ════════════════════════════════════════
+  // 맵 1: 시작의 방 (튜토리얼)
+  // ════════════════════════════════════════
+  map1_start: {
+    name: '🚪 시작의 방',
+    theme: 'map1_start',
+    data: [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,1,1,1,0,0,0,1,1,1,0,0,0,0,0,1],
+      [1,0,0,0,0,1,0,0,0,5,0,0,0,1,0,0,0,0,0,1],
+      [1,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [
+      { x:9, y:5, name:'안내인', color:'#80c0ff', messages:[
+        '어서 와! 여기는 다크 월드야.',
+        '방향키로 이동, Z키로 대화할 수 있어.',
+        'SHIFT를 누르면 달릴 수 있고, I키로 인벤토리를 열어.',
+        '남쪽의 문으로 모험을 시작하자!'
+      ]}
+    ],
+    doors: [{ x:9, y:13, target:'map2_forest', spawnX:9, spawnY:1 }],
+    chests: [
+      { x:16, y:7, opened:false, item:'다크 캔디', msg:'🍬 다크 캔디를 발견했다!' },
+      { x:2, y:9, opened:false, item:'해독제', msg:'💊 해독제를 발견했다!' },
+    ],
+    traps: [],
+    playerStart: { x:2, y:2 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 2: 어둠의 숲
+  // ════════════════════════════════════════
+  map2_forest: {
+    name: '🌙 어둠의 숲',
+    theme: 'map2_forest',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,8,0,0,0,0,0,0,0,0,8,0,0,0,0,0,1],
+      [1,0,6,0,0,0,0,3,0,0,0,0,3,0,0,0,8,0,0,1],
+      [1,0,0,0,0,8,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,5,0,0,0,0,0,0,0,3,0,1],
+      [1,8,0,0,1,1,0,0,0,0,0,0,0,1,1,0,0,0,0,1],
+      [1,0,0,0,1,1,0,0,3,0,0,0,0,1,1,0,0,0,0,1],
+      [1,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,7,0,0,0,0,8,0,0,1],
+      [1,0,0,0,0,0,2,2,2,2,2,0,0,15,0,0,0,0,0,1],
+      [1,0,8,0,0,0,2,2,2,2,2,0,0,0,0,8,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,1],
+      [1,0,0,3,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [
+      { x:9, y:4, name:'랄세이', color:'#a0ffa0', messages:[
+        '안녕! 나는 랄세이야.',
+        '여기는 어둠의 숲이야. 무서워하지 마!',
+        '남쪽 문으로 가면 수정 동굴이 있어.',
+        '상자에서 아이템을 꼭 챙겨!'
+      ]}
+    ],
+    doors: [
+      { x:9, y:0, target:'map1_start', spawnX:9, spawnY:12 },
+      { x:9, y:13, target:'map3_crystal', spawnX:9, spawnY:1 }
+    ],
+    chests: [
+      { x:11, y:8, opened:false, item:'나무 검', msg:'🗡 나무 검을 획득! 공격력 +5' },
+      { x:17, y:7, opened:false, item:'별조각 사탕', msg:'⭐ 별조각 사탕을 발견!' },
+      { x:5, y:12, opened:false, item:'고대 동전', msg:'🪙 고대 동전! (수집용)' },
+    ],
+    traps: [{x:13,y:9, type:'poison'}],
+    playerStart: { x:9, y:1 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 3: 수정 동굴
+  // ════════════════════════════════════════
+  map3_crystal: {
+    name: '💎 수정 동굴',
+    theme: 'map3_crystal',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,1,1,0,0,0,0,0,0,0,0,0,1,1,0,0,0,1],
+      [1,0,0,1,0,0,0,3,0,0,0,3,0,0,0,1,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,5,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,2,2,0,0,0,2,2,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,2,2,0,0,0,2,2,0,0,0,0,7,0,1],
+      [1,0,0,1,0,0,0,0,0,6,0,0,0,0,0,1,0,0,0,1],
+      [1,0,0,1,1,0,0,0,0,0,0,0,0,0,1,1,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,7,0,0,3,0,0,0,0,0,0,0,3,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [
+      { x:9, y:5, name:'수지', color:'#ff80c0', messages:[
+        '...뭘 봐?',
+        '이 동굴의 크리스탈 꽤 멋지지 않아?',
+        '앞으로 가면 미로가 있대. 수정 열쇠가 필요할 거야.',
+        '아무한테도 말하지 마!'
+      ]}
+    ],
+    doors: [
+      { x:9, y:0, target:'map2_forest', spawnX:9, spawnY:12 },
+      { x:9, y:13, target:'map4_maze', spawnX:9, spawnY:1, requireKey:'수정 열쇠' }
+    ],
+    chests: [
+      { x:17, y:7, opened:false, item:'수정 열쇠', msg:'🔑 수정 열쇠를 발견!' },
+      { x:2, y:7, opened:false, item:'파워 드링크', msg:'💪 파워 드링크! 공격력 임시 UP' },
+      { x:2, y:11, opened:false, item:'빛나는 조개', msg:'🐚 빛나는 조개! (수집용)' },
+    ],
+    traps: [{x:7,y:10, type:'slow'},{x:11,y:10, type:'slow'}],
+    playerStart: { x:9, y:1 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 4: 그림자 미로
+  // ════════════════════════════════════════
+  map4_maze: {
+    name: '🌀 그림자 미로',
+    theme: 'map4_maze',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1],
+      [1,0,1,0,1,0,1,1,1,0,1,1,1,0,1,0,1,1,0,1],
+      [1,0,1,0,0,0,0,0,1,0,1,0,0,0,0,0,0,1,0,1],
+      [1,0,1,1,1,1,1,0,1,0,1,0,1,1,1,1,0,1,0,1],
+      [1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,1],
+      [1,1,1,0,1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,1],
+      [1,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,7,1],
+      [1,0,1,1,1,0,1,1,1,6,1,1,1,0,1,1,1,0,0,1],
+      [1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,1],
+      [1,1,1,0,1,1,1,0,1,0,1,0,1,1,1,0,1,0,0,1],
+      [1,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,1,15,0,1],
+      [1,0,1,1,1,1,1,0,1,0,1,0,1,1,1,1,1,11,0,1],
+      [1,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [
+      { x: 9, y: 8, name:'미로 수호자', color:'#cc80ff', messages:[
+        '이 미로에서 빠져나갈 수 있을까?',
+        '적을 조심해. 빨간 타일에 닿으면 데미지를 받아.',
+        '공격력이 높으면 받는 피해가 줄어들 거야.',
+        '도서관 패스도 찾아봐!'
+      ], giveItem:'도서관 패스' }
+    ],
+    doors: [
+      { x:9, y:0, target:'map3_crystal', spawnX:9, spawnY:12 },
+      { x:9, y:13, target:'map5_library', spawnX:9, spawnY:1, requireKey:'도서관 패스' }
+    ],
+    chests: [
+      { x:18, y:7, opened:false, item:'하얀 리본', msg:'🎀 하얀 리본! 방어력 +5' },
+      { x:1, y:1, opened:false, item:'투시 안경', msg:'👓 투시 안경! 함정이 보인다' },
+    ],
+    traps: [{x:17,y:11, type:'weakness'}],
+    enemies: [{ x:17, y:12, damage:15 }],
+    playerStart: { x:9, y:1 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 5: 잊혀진 도서관
+  // ════════════════════════════════════════
+  map5_library: {
+    name: '📚 잊혀진 도서관',
+    theme: 'map5_library',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,14,0,0,14,0,0,0,0,0,14,0,0,14,0,0,0,1],
+      [1,0,0,14,0,0,14,0,0,0,0,0,14,0,0,14,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,5,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,14,0,0,14,0,0,0,0,0,14,0,0,14,0,0,0,1],
+      [1,0,0,14,0,0,14,0,0,0,0,0,14,0,0,14,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,14,0,0,14,0,0,0,0,0,14,0,0,14,0,7,0,1],
+      [1,0,0,14,0,0,14,0,0,0,0,0,14,0,0,14,0,0,0,1],
+      [1,0,0,0,0,0,0,0,15,0,15,0,0,0,0,0,0,0,0,1],
+      [1,0,7,14,0,0,14,0,0,0,0,0,14,0,0,14,0,0,0,1],
+      [1,0,0,14,0,0,14,0,0,0,0,0,14,0,0,14,0,7,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [
+      { x:9, y:3, name:'지식의 현자', color:'#ffcc44', messages:[
+        '이곳은 잊혀진 도서관이다.',
+        '옛 기록에 따르면 이 세계는 봉인되어 있지...',
+        '봉인을 풀려면 세 개의 봉인석 조각이 필요해.',
+        '앞으로의 여정에서 찾을 수 있을 거야.'
+      ]}
+    ],
+    doors: [
+      { x:9, y:0, target:'map4_maze', spawnX:9, spawnY:12 },
+      { x:9, y:13, target:'map6_lava', spawnX:9, spawnY:1 }
+    ],
+    chests: [
+      { x:17, y:7, opened:false, item:'수정 검', msg:'💎 수정 검! 공격력 +10' },
+      { x:2, y:10, opened:false, item:'나침반', msg:'🧭 나침반! 상자 위치 표시' },
+      { x:17, y:11, opened:false, item:'황금 열매', msg:'🍎 황금 열매! (수집용)' },
+    ],
+    traps: [{x:8,y:9, type:'confusion'},{x:10,y:9, type:'confusion'}],
+    playerStart: { x:9, y:1 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 6: 용암 다리
+  // ════════════════════════════════════════
+  map6_lava: {
+    name: '🔥 용암 다리',
+    theme: 'map6_lava',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,9,9,9,9,0,0,0,0,0,0,0,0,0,9,9,9,9,9,1],
+      [1,9,9,9,0,0,0,9,9,0,9,9,0,0,0,9,9,9,9,1],
+      [1,9,9,0,0,0,9,9,9,0,9,9,9,0,0,0,9,9,9,1],
+      [1,9,0,0,0,7,9,9,9,0,9,9,9,0,0,0,0,9,9,1],
+      [1,9,0,0,9,9,9,9,0,0,0,9,9,9,9,0,0,0,9,1],
+      [1,9,9,0,0,9,9,0,0,0,0,0,9,9,0,0,9,0,9,1],
+      [1,9,9,9,0,0,0,0,0,6,0,0,0,0,0,9,9,0,9,1],
+      [1,9,9,0,0,9,9,0,0,0,0,0,9,9,0,0,9,9,9,1],
+      [1,9,0,0,9,9,9,9,0,0,0,9,9,9,9,0,0,9,9,1],
+      [1,9,0,0,0,9,9,9,9,0,9,9,9,0,0,0,0,9,9,1],
+      [1,9,9,0,0,0,9,9,9,0,9,9,0,0,0,9,9,9,9,1],
+      [1,9,9,9,0,0,0,9,0,0,0,9,0,0,9,9,9,9,9,1],
+      [1,9,9,9,9,0,0,0,0,4,0,0,0,9,9,9,9,9,9,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [],
+    doors: [
+      { x:9, y:0, target:'map5_library', spawnX:9, spawnY:12 },
+      { x:9, y:13, target:'map7_ice', spawnX:9, spawnY:1 }
+    ],
+    chests: [
+      { x:5, y:4, opened:false, item:'봉인석 조각', msg:'🔮 봉인석 조각 1/3!' },
+      { x:14, y:11, opened:false, item:'용의 비늘', msg:'🔥 용의 비늘! (수집용)' },
+    ],
+    traps:[],
+    playerStart: { x:9, y:1 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 7: 얼음 호수
+  // ════════════════════════════════════════
+  map7_ice: {
+    name: '❄️ 얼음 호수',
+    theme: 'map7_ice',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,10,10,10,10,10,10,10,10,10,10,0,0,0,0,0,1],
+      [1,0,0,0,10,10,10,10,10,10,10,10,10,10,0,0,0,0,0,1],
+      [1,0,0,0,10,10,1,10,10,10,10,10,1,10,0,0,7,0,0,1],
+      [1,0,0,0,10,10,10,10,10,10,10,10,10,10,0,0,0,0,0,1],
+      [1,0,0,0,10,10,10,10,10,6,10,10,10,10,0,0,0,0,0,1],
+      [1,0,5,0,10,10,10,10,10,10,10,10,10,10,0,0,0,0,0,1],
+      [1,0,0,0,10,10,10,10,10,10,10,10,10,10,0,0,0,0,0,1],
+      [1,0,0,0,10,10,1,10,10,10,10,10,1,10,0,0,0,0,0,1],
+      [1,0,0,0,10,10,10,10,10,10,10,10,10,10,0,0,0,0,0,1],
+      [1,0,0,0,10,10,10,10,10,10,10,10,10,10,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [
+      { x:2, y:7, name:'얼음 요정', color:'#80e0ff', messages:[
+        '얼음 위에서는 미끄러져!',
+        '한번 발을 디디면 벽에 닿을 때까지 멈출 수 없어.',
+        '벽이나 장애물을 이용해서 움직여봐.',
+        '세이브 포인트도 잘 활용하렴.'
+      ]}
+    ],
+    doors: [
+      { x:9, y:0, target:'map6_lava', spawnX:9, spawnY:12 },
+      { x:9, y:13, target:'map8_garden', spawnX:9, spawnY:1 }
+    ],
+    chests: [
+      { x:16, y:4, opened:false, item:'철벽 물약', msg:'🧱 철벽 물약! 방어력 임시 UP' },
+      { x:16, y:8, opened:false, item:'얼음 결정', msg:'❄️ 얼음 결정! (수집용)' },
+    ],
+    traps:[],
+    playerStart: { x:9, y:1 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 8: 하늘 정원
+  // ════════════════════════════════════════
+  map8_garden: {
+    name: '🌸 하늘 정원',
+    theme: 'map8_garden',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,3,0,3,0,3,0,0,0,0,0,0,0,3,0,3,0,3,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,3,0,0,0,0,3,0,0,6,0,0,3,0,0,0,0,3,0,1],
+      [1,0,0,0,2,2,0,0,0,0,0,0,0,2,2,0,0,0,0,1],
+      [1,0,0,0,2,2,0,0,0,5,0,0,0,2,2,0,0,0,0,1],
+      [1,3,0,0,0,0,0,3,0,0,0,3,0,0,0,0,0,3,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,3,0,0,0,0,0,0,0,0,0,0,0,3,0,0,0,1],
+      [1,0,0,0,0,0,3,0,0,6,0,0,3,0,0,0,0,7,0,1],
+      [1,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,3,0,0,0,0,0,0,0,3,0,0,0,0,0,1],
+      [1,0,7,0,0,0,0,3,0,0,0,3,0,0,0,0,0,0,0,1],
+      [1,3,0,3,0,0,0,0,0,4,0,0,0,0,0,3,0,3,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [
+      { x:9, y:5, name:'정원사', color:'#ffaacc', messages:[
+        '하늘 정원에 온 걸 환영해!',
+        '여기서 충분히 쉬어가렴.',
+        '세이브 포인트에서 체력을 회복할 수 있어.',
+        '앞에는 어둠의 성이 기다리고 있단다...'
+      ]}
+    ],
+    doors: [
+      { x:9, y:0, target:'map7_ice', spawnX:9, spawnY:12 },
+      { x:9, y:13, target:'map9_castle', spawnX:9, spawnY:1 }
+    ],
+    chests: [
+      { x:17, y:9, opened:false, item:'봉인석 조각', msg:'🔮 봉인석 조각 2/3을 발견했다!' },
+      { x:2, y:12, opened:false, item:'전설의 영웅 샌드위치', msg:'🥪 전설의 영웅 샌드위치!' },
+      { x:17, y:11, opened:false, item:'달빛 꽃잎', msg:'🌙 달빛 꽃잎! (수집용)' },
+    ],
+    playerStart: { x:9, y:1 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 9: 어둠의 성
+  // ════════════════════════════════════════
+  map9_castle: {
+    name: '🏰 어둠의 성',
+    theme: 'map9_castle',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,1,1,1,0,0,0,5,0,0,0,1,1,1,0,0,0,1],
+      [1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1],
+      [1,0,0,1,0,11,0,0,0,6,0,0,0,11,0,1,0,0,0,1],
+      [1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1],
+      [1,0,0,1,1,1,0,15,0,0,0,15,0,1,1,1,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,11,0,0,0,0,0,0,0,11,0,0,0,0,0,1],
+      [1,0,7,0,0,0,0,0,7,0,7,0,0,0,0,0,7,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,7,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    npcs: [
+      { x:9, y:3, name:'란서', color:'#60b0ff', messages:[
+        '호호호! 여기까지 왔구나!',
+        '이 성은 위험해... 적들이 많아.',
+        '왕좌의 방에서 봉인석 3개를 사용해야 해.',
+        '준비 됐으면 아래로 가자!'
+      ]}
+    ],
+    doors: [
+      { x:9, y:0, target:'map8_garden', spawnX:9, spawnY:12 },
+      { x:9, y:13, target:'map10_throne', spawnX:9, spawnY:1 }
+    ],
+    chests: [
+      { x:2, y:10, opened:false, item:'어둠의 검', msg:'⚔️ 어둠의 검! 공격력 +20' },
+      { x:16, y:10, opened:false, item:'용감한 방패', msg:'🛡 용감한 방패! 방어력 +10' },
+      { x:8, y:11, opened:false, item:'보호의 오라', msg:'🔰 보호의 오라! 무적 8초' },
+      { x:10, y:11, opened:false, item:'봉인석 조각', msg:'🔮 봉인석 조각 3/3!' },
+      { x:9, y:12, opened:false, item:'그림자 잉크', msg:'🖤 그림자 잉크! (수집용)' },
+    ],
+    traps:[{x:7,y:7, type:'darkness'},{x:11,y:7, type:'weakness'}],
+    enemies: [
+      { x:5, y:5, damage:20 },
+      { x:13, y:5, damage:20 },
+      { x:5, y:9, damage:25 },
+      { x:13, y:9, damage:25 },
+    ],
+    playerStart: { x:9, y:1 }
+  },
+
+  // ════════════════════════════════════════
+  // 맵 10: 왕좌의 방 (최종 미션)
+  // ════════════════════════════════════════
+  map10_throne: {
+    name: '👑 왕좌의 방',
+    theme: 'map10_throne',
+    data: [
+      [1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,12,0,0,0,0,1,1,1,1,1,0,0,0,0,12,0,0,1],
+      [1,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,1,0,13,0,1,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,1,0,0,0,0,6,0,0,0,0,1,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,5,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    seals: [
+      { x:2, y:2, activated:false },
+      { x:16, y:2, activated:false },
+      { x:2, y:12, activated:false },
+    ],
+    npcs: [
+      { x:9, y:9, name:'왕의 그림자', color:'#ff4466', messages:[
+        '...드디어 왔구나.',
+        '세 개의 봉인석을 활성화해야 문이 열린다.',
+        '맵의 모서리에 있는 보라색 봉인석을 찾아.',
+        '네 용기를 보여줘!'
+      ]}
+    ],
+    doors: [
+      { x:9, y:0, target:'map9_castle', spawnX:9, spawnY:12 },
+    ],
+    chests: [
+      { x:2, y:10, opened:false, item:'빛의 깃털', msg:'🪶 빛의 깃털! 완전 회복!' },
+      { x:16, y:10, opened:false, item:'별의 파편', msg:'💫 별의 파편! (수집용)' },
+    ],
+    traps:[],
+    playerStart: { x:9, y:1 }
+  },
+};
+
+// ── 게임 시작 ──
+function startGame() {
+  document.getElementById('title-screen').style.display = 'none';
+  gameStarted = true;
+  gameEnded = false;
+  startTime = Date.now();
+  statsData.started = true;
+  loadMap('map1_start');
+  checkAchievements();
+}
+
+function restartGame() {
+  player.hp=100; player.maxHp=100; player.baseMaxHp=100;
+  player.atk=0; player.baseAtk=0; player.def=0; player.baseDef=0;
+  player.weapon=null; player.armor=null;
+  player.inventory=[]; player.sealCount=0;
+  player.sliding=false; player.iframeTick=0;
+  player.buffs={}; player.visitedMaps=new Set();
+  statsData={started:false,cleared:false,buffsUsed:0,trapsHit:0,itemsFound:new Set()};
+  achievementsUnlocked=new Set(); darknessActive=false;
+  gameEnded=false;
+  for (const k in maps) {
+    const m=maps[k];
+    if(m.chests) m.chests.forEach(c=>c.opened=false);
+    if(m.seals) m.seals.forEach(s=>s.activated=false);
+    if(m.npcs) m.npcs.forEach(n=>delete n._given);
+  }
+  document.getElementById('ending-screen').style.display='none';
+  document.getElementById('title-screen').style.display='flex';
+  document.getElementById('buff-bar').innerHTML='';
+  gameStarted=false;
+}
+
+// ── 맵 로드 ──
+function loadMap(mapId, spawnX, spawnY) {
+  currentMap = mapId;
+  const map = maps[mapId];
+  currentTheme = MAP_THEMES[map.theme] || MAP_THEMES.map1_start;
+  const sx = spawnX !== undefined ? spawnX : map.playerStart.x;
+  const sy = spawnY !== undefined ? spawnY : map.playerStart.y;
+  player.x = sx; player.y = sy;
+  player.px = sx * TILE; player.py = sy * TILE;
+  player.sliding = false;
+  player.visitedMaps.add(mapId);
+  document.getElementById('map-name').textContent = map.name;
+  updateHUD();
+}
+
+// ── 충돌 판정 ──
+function isBlocked(mapId, tileX, tileY) {
+  if (hasBuff('ghost')) return false; // 유령 모드: 벽 통과
+  const map = maps[mapId];
+  if (tileX < 0 || tileX >= COLS || tileY < 0 || tileY >= ROWS) return true;
+  const tile = map.data[tileY][tileX];
+  if (tile === TILES.WALL || tile === TILES.WATER || tile === TILES.TREE || tile === TILES.BOOKSHELF) return true;
+  if (tile === TILES.SEALED_DOOR && player.sealCount < 3) return true;
+  for (const npc of (map.npcs || [])) {
+    if (npc.x === tileX && npc.y === tileY) return true;
+  }
+  return false;
+}
+
+// ── 열쇠 체크 ──
+function hasKey(keyName) {
+  return player.inventory.some(i => i.name === keyName && i.count > 0);
+}
+
+// ── 상호작용 ──
+function handleInteract() {
+  if (dialogActive) {
+    if (dialogCharIndex < currentDialog[dialogIndex].length) {
+      dialogCharIndex = currentDialog[dialogIndex].length;
+      return;
+    }
+    dialogIndex++;
+    dialogCharIndex = 0;
+    if (dialogIndex >= currentDialog.length) {
+      dialogActive = false;
+      document.getElementById('dialog-box').style.display = 'none';
+      if (dialogCallback) { dialogCallback(); dialogCallback = null; }
+      return;
+    }
+    return;
+  }
+
+  const map = maps[currentMap];
+  let fx = player.x, fy = player.y;
+  if (player.dir === 'up') fy--;
+  if (player.dir === 'down') fy++;
+  if (player.dir === 'left') fx--;
+  if (player.dir === 'right') fx++;
+
+  // 체크할 좌표 목록: 앞 타일 우선, 현재 위치도 체크
+  const checkTiles = [[fx, fy], [player.x, player.y]];
+
+  // NPC 대화
+  for (const [cx, cy] of checkTiles) {
+    for (const npc of (map.npcs || [])) {
+      if (npc.x === cx && npc.y === cy) {
+        showDialog(npc.name, npc.messages);
+        if (npc.giveItem && !npc._given) {
+          npc._given = true;
+          dialogCallback = () => {
+            addItem(npc.giveItem);
+            const d = ITEM_DB[npc.giveItem];
+            showDialog('시스템', [`${d ? d.emoji : '🎁'} ${npc.giveItem}을(를) 받았다!`]);
+          };
+        }
+        return;
+      }
+    }
+  }
+
+  // 보물상자
+  for (const [cx, cy] of checkTiles) {
+    for (const chest of (map.chests || [])) {
+      if (chest.x === cx && chest.y === cy && !chest.opened) {
+        chest.opened = true;
+        addItem(chest.item);
+        showDialog('시스템', [chest.msg]);
+        spawnParticles(cx * TILE + TILE/2, cy * TILE + TILE/2, '#ffff00', 15);
+        return;
+      }
+    }
+  }
+
+  // 봉인석
+  if (map.seals) {
+    for (const [cx, cy] of checkTiles) {
+      for (const seal of map.seals) {
+        if (seal.x === cx && seal.y === cy && !seal.activated) {
+          if (hasKey('봉인석 조각')) {
+            seal.activated = true;
+            player.sealCount++;
+            const si = player.inventory.find(i => i.name === '봉인석 조각');
+            if (si) { si.count--; if (si.count <= 0) player.inventory = player.inventory.filter(i => i.name !== '봉인석 조각'); }
+            spawnParticles(cx * TILE + TILE/2, cy * TILE + TILE/2, '#ff00ff', 25);
+            if (player.sealCount >= 3) {
+              showDialog('시스템', ['🔮 모든 봉인석이 활성화되었다!', '봉인된 문이 열렸다!']);
+            } else {
+              showDialog('시스템', [`🔮 봉인석 활성화! (${player.sealCount}/3)`]);
+            }
+          } else {
+            showDialog('시스템', ['봉인석 조각이 필요하다...']);
+          }
+          return;
+        }
+      }
+    }
+  }
+
+  // 세이브 포인트
+  for (const [cx, cy] of checkTiles) {
+    if (map.data[cy] && map.data[cy][cx] === TILES.SAVE) {
+      player.hp = player.maxHp;
+      updateHUD();
+      showDialog('시스템', ['💫 체력이 회복되었다!', '결의가 넘친다...']);
+      spawnParticles(cx * TILE + TILE/2, cy * TILE + TILE/2, '#ffff00', 20);
+      return;
+    }
+  }
+
+  // 봉인된 문
+  for (const [cx, cy] of checkTiles) {
+    if (map.data[cy] && map.data[cy][cx] === TILES.SEALED_DOOR && player.sealCount >= 3) {
+      showEnding();
+      return;
+    }
+  }
+}
+
+// ── 대화 표시 ──
+function showDialog(speaker, messages, callback) {
+  dialogActive = true;
+  currentDialog = messages;
+  dialogIndex = 0;
+  dialogCharIndex = 0;
+  if (callback) dialogCallback = callback;
+  document.getElementById('dialog-speaker').textContent = speaker;
+  document.getElementById('dialog-box').style.display = 'block';
+}
+
+// ── 엔딩 표시 ──
+function showEnding() {
+  gameEnded = true;
+  const elapsed = Math.floor((Date.now() - startTime) / 1000);
+  statsData.cleared = true;
+  checkAchievements();
+  const min = Math.floor(elapsed / 60);
+  const sec = (elapsed % 60).toString().padStart(2, '0');
+  document.getElementById('end-time').textContent = `${min}:${sec}`;
+  document.getElementById('end-items').textContent = statsData.itemsFound.size;
+  document.getElementById('end-maps').textContent = player.visitedMaps.size;
+  const endScreen = document.getElementById('ending-screen');
+  endScreen.style.display = 'flex';
+  endScreen.style.animation = 'fadeIn 2s';
+}
+
+// ── 파티클 ──
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4-2,
+      life: 40+Math.random()*30, maxLife: 40+Math.random()*30,
+      color, size: 2+Math.random()*3
+    });
+  }
+}
+
+// ── 맵 전환 ──
+function transitionMap(door) {
+  if (doorCooldown) return;
+  // 열쇠 체크
+  if (door.requireKey && !hasKey(door.requireKey)) {
+    showDialog('시스템', [`🔒 ${door.requireKey}이(가) 필요하다!`]);
+    return;
+  }
+  doorCooldown = true;
+  const overlay = document.getElementById('transition-overlay');
+  overlay.style.display = 'block';
+  overlay.style.animation = 'none';
+  overlay.offsetHeight;
+  overlay.style.animation = 'transitionFade 0.6s';
+  setTimeout(() => loadMap(door.target, door.spawnX, door.spawnY), 300);
+  setTimeout(() => overlay.style.display = 'none', 600);
+}
+
+// ============================================================
+//  🎨 렌더링
+// ============================================================
+
+function drawTile(x, y, type) {
+  const px = x * TILE, py = y * TILE;
+  const t = animTimer;
+  const th = currentTheme;
+
+  // 기본 바닥
+  ctx.fillStyle = th.floor;
+  ctx.fillRect(px, py, TILE, TILE);
+
+  switch(type) {
+    case TILES.WALL:
+      ctx.fillStyle = th.wall;
+      ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      ctx.fillRect(px+2, py+2, 12, 12);
+      ctx.fillRect(px+16, py+16, 14, 14);
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.fillRect(px, py+14, TILE, 2);
+      break;
+
+    case TILES.WATER:
+      ctx.fillStyle = th.water;
+      ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = 'rgba(100,180,255,0.4)';
+      for (let i = 0; i < 3; i++) {
+        const wave = Math.sin(t*0.05+x+i*2)*3;
+        ctx.fillRect(px+4+i*8, py+12+wave, 8, 2);
+      }
+      break;
+
+    case TILES.LAVA:
+      ctx.fillStyle = '#4a0800';
+      ctx.fillRect(px, py, TILE, TILE);
+      const lavaGlow = Math.sin(t*0.06+x+y)*0.3+0.7;
+      ctx.fillStyle = `rgba(255,80,0,${lavaGlow*0.6})`;
+      ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = `rgba(255,200,0,${Math.sin(t*0.1+x*2)*0.3+0.3})`;
+      ctx.fillRect(px+Math.sin(t*0.04+y)*6+8, py+Math.cos(t*0.05+x)*4+8, 10, 6);
+      break;
+
+    case TILES.ICE:
+      ctx.fillStyle = '#a0d8f0';
+      ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillRect(px+4, py+4, 8, 3);
+      ctx.fillRect(px+18, py+20, 10, 3);
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.strokeRect(px, py, TILE, TILE);
+      break;
+
+    case TILES.FLOWER:
+      const flowerBob = Math.sin(t*0.04+x*3)*2;
+      ctx.fillStyle = '#2a5a20';
+      ctx.fillRect(px+14, py+16+flowerBob, 4, 12);
+      const colors = ['#ff6090','#ffaa40','#ff80ff','#60d0ff'];
+      ctx.fillStyle = colors[(x+y)%colors.length];
+      ctx.fillRect(px+10, py+10+flowerBob, 12, 10);
+      ctx.fillStyle = '#ffff60';
+      ctx.fillRect(px+14, py+13+flowerBob, 4, 4);
+      break;
+
+    case TILES.DOOR:
+      const glow = Math.sin(t*0.06)*0.3+0.7;
+      ctx.fillStyle = `rgba(255,170,0,${glow*0.3})`;
+      ctx.fillRect(px-4, py-4, TILE+8, TILE+8);
+      ctx.fillStyle = `rgba(255,200,50,${glow})`;
+      ctx.fillRect(px+8, py+4, 16, 24);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(px+12, py+8, 8, 16);
+      break;
+
+    case TILES.SAVE:
+      const savePulse = Math.sin(t*0.08)*0.4+0.6;
+      ctx.fillStyle = `rgba(255,255,100,${savePulse*0.2})`;
+      ctx.fillRect(px-8, py-8, TILE+16, TILE+16);
+      ctx.fillStyle = `rgba(255,255,0,${savePulse})`;
+      ctx.fillRect(px+12, py+6, 8, 20);
+      ctx.fillRect(px+6, py+12, 20, 8);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(px+14, py+14, 4, 4);
+      break;
+
+    case TILES.TREE:
+      ctx.fillStyle = '#3a2020';
+      ctx.fillRect(px+12, py+18, 8, 14);
+      ctx.fillStyle = '#1a4a1a';
+      ctx.fillRect(px+4, py+2, 24, 18);
+      ctx.fillStyle = '#2a6a2a';
+      ctx.fillRect(px+6, py+4, 20, 12);
+      break;
+
+    case TILES.ENEMY:
+      // 적 타일 - 빨간 위험 표시
+      const enemyPulse = Math.sin(t*0.1)*0.3+0.5;
+      ctx.fillStyle = `rgba(255,0,0,${enemyPulse*0.3})`;
+      ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = `rgba(255,50,50,${enemyPulse})`;
+      ctx.fillRect(px+10, py+8, 12, 16);
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(px+12, py+10, 8, 4);
+      ctx.fillRect(px+14, py+14, 4, 8);
+      break;
+
+    case TILES.SEAL:
+      const sealPulse = Math.sin(t*0.06)*0.4+0.6;
+      const map = maps[currentMap];
+      const sealData = map.seals ? map.seals.find(s => s.x === x && s.y === y) : null;
+      const activated = sealData ? sealData.activated : false;
+      if (activated) {
+        ctx.fillStyle = `rgba(200,0,255,${sealPulse})`;
+        ctx.fillRect(px+4, py+4, 24, 24);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(px+12, py+12, 8, 8);
+      } else {
+        ctx.fillStyle = `rgba(100,0,150,${sealPulse*0.5})`;
+        ctx.fillRect(px+6, py+6, 20, 20);
+        ctx.fillStyle = `rgba(150,50,200,${sealPulse})`;
+        ctx.fillRect(px+10, py+10, 12, 12);
+      }
+      break;
+
+    case TILES.SEALED_DOOR:
+      if (player.sealCount >= 3) {
+        // 열린 문
+        const openGlow = Math.sin(t*0.06)*0.3+0.7;
+        ctx.fillStyle = `rgba(200,0,255,${openGlow*0.3})`;
+        ctx.fillRect(px-4, py-4, TILE+8, TILE+8);
+        ctx.fillStyle = `rgba(220,100,255,${openGlow})`;
+        ctx.fillRect(px+8, py+4, 16, 24);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(px+12, py+8, 8, 16);
+      } else {
+        // 잠긴 문
+        ctx.fillStyle = '#2a1040';
+        ctx.fillRect(px+4, py+2, 24, 28);
+        ctx.fillStyle = '#4a2060';
+        ctx.fillRect(px+8, py+6, 16, 20);
+        const lockPulse = Math.sin(t*0.04)*0.2+0.5;
+        ctx.fillStyle = `rgba(255,0,100,${lockPulse})`;
+        ctx.fillRect(px+12, py+14, 8, 6);
+      }
+      break;
+
+    case TILES.BOOKSHELF:
+      ctx.fillStyle = '#5a3a10';
+      ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#8a6020';
+      ctx.fillRect(px+2, py+2, TILE-4, 8);
+      ctx.fillRect(px+2, py+14, TILE-4, 8);
+      ctx.fillRect(px+2, py+24, TILE-4, 6);
+      // 책
+      const bookColors = ['#c04040','#4040c0','#40a040','#c0a040'];
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = bookColors[i];
+        ctx.fillRect(px+4+i*7, py+3, 5, 6);
+        ctx.fillRect(px+3+i*7, py+15, 5, 6);
+      }
+      break;
+
+    case TILES.TRAP:
+      // 투시 버프 있으면 표시, 없으면 바닥처럼 보임
+      if (hasBuff('reveal')) {
+        const tp = Math.sin(t*0.1)*0.3+0.4;
+        ctx.fillStyle = `rgba(255,0,0,${tp*0.3})`; ctx.fillRect(px,py,TILE,TILE);
+        ctx.fillStyle = `rgba(255,100,0,${tp})`; ctx.fillRect(px+12,py+12,8,8);
+      }
+      break;
+  }
+
+  // 바닥 그리드
+  if (type === TILES.FLOOR || type === TILES.TRAP) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.strokeRect(px, py, TILE, TILE);
+  }
+
+  // 나침반: 미열린 상자 하이라이트
+  if (hasBuff('compass')) {
+    const mapD = maps[currentMap];
+    for (const c of (mapD.chests||[])) {
+      if (!c.opened && c.x===x && c.y===y) {
+        const cp = Math.sin(t*0.1)*0.4+0.6;
+        ctx.fillStyle = `rgba(0,255,200,${cp*0.4})`; ctx.fillRect(px,py,TILE,TILE);
+      }
+    }
+  }
+}
+
+function drawChest(chest) {
+  const px = chest.x * TILE, py = chest.y * TILE;
+  if (chest.opened) {
+    ctx.fillStyle = '#665533';
+    ctx.fillRect(px+6, py+10, 20, 14);
+    ctx.fillStyle = '#886644';
+    ctx.fillRect(px+6, py+6, 20, 8);
+  } else {
+    const bob = Math.sin(animTimer*0.06)*1;
+    ctx.fillStyle = '#aa7722';
+    ctx.fillRect(px+6, py+10+bob, 20, 14);
+    ctx.fillStyle = '#cc9933';
+    ctx.fillRect(px+6, py+6+bob, 20, 8);
+    ctx.fillStyle = '#ffdd44';
+    ctx.fillRect(px+14, py+12+bob, 4, 4);
+  }
+}
+
+function drawNPC(npc) {
+  const px = npc.x * TILE, py = npc.y * TILE;
+  const bob = Math.sin(animTimer*0.04+npc.x)*2;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(px+6, py+26, 20, 4);
+  ctx.fillStyle = npc.color;
+  ctx.fillRect(px+8, py+10+bob, 16, 18);
+  ctx.fillRect(px+6, py+2+bob, 20, 14);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(px+10, py+8+bob, 4, 4);
+  ctx.fillRect(px+18, py+8+bob, 4, 4);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(px+11, py+9+bob, 2, 2);
+  ctx.fillRect(px+19, py+9+bob, 2, 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.font = '8px "Press Start 2P"';
+  const nameW = ctx.measureText(npc.name).width;
+  ctx.fillRect(px+16-nameW/2-2, py-8, nameW+4, 12);
+  ctx.fillStyle = npc.color;
+  ctx.fillText(npc.name, px+16-nameW/2, py);
+}
+
+function drawPlayer() {
+  const px = player.px, py = player.py;
+  const bob = player.moving ? Math.sin(animTimer*0.15)*2 : 0;
+  if (player.iframeTick > 0 && Math.floor(animTimer/4) % 2 === 0) return;
+
+  if (hasBuff('ghost')) ctx.globalAlpha = 0.5;
+  if (hasBuff('shield')) {
+    const sp = Math.sin(animTimer*0.1)*0.3+0.7;
+    ctx.fillStyle = `rgba(0,200,255,${sp*0.2})`;
+    ctx.fillRect(px-2, py-2, TILE+4, TILE+4);
+  }
+
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(px+6, py+26, 20, 4);
+  ctx.fillStyle = '#4040c0';
+  ctx.fillRect(px+8, py+12+bob, 16, 16);
+  ctx.fillStyle = '#c09060';
+  ctx.fillRect(px+6, py+2+bob, 20, 14);
+  ctx.fillStyle = '#604020';
+  ctx.fillRect(px+4, py+bob, 24, 8);
+  ctx.fillRect(px+4, py+4+bob, 6, 6);
+  ctx.fillRect(px+22, py+4+bob, 6, 6);
+  ctx.fillStyle = '#000';
+  if (player.dir === 'left') {
+    ctx.fillRect(px+9, py+8+bob, 4, 4);
+    ctx.fillRect(px+16, py+8+bob, 4, 4);
+  } else if (player.dir === 'right') {
+    ctx.fillRect(px+12, py+8+bob, 4, 4);
+    ctx.fillRect(px+19, py+8+bob, 4, 4);
+  } else if (player.dir === 'up') {
+    ctx.fillStyle = '#604020';
+    ctx.fillRect(px+6, py+2+bob, 20, 14);
+  } else {
+    ctx.fillRect(px+10, py+8+bob, 4, 4);
+    ctx.fillRect(px+18, py+8+bob, 4, 4);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(px+11, py+9+bob, 2, 2);
+    ctx.fillRect(px+19, py+9+bob, 2, 2);
+  }
+  ctx.fillStyle = '#302060';
+  ctx.fillRect(px+8, py+24+bob, 7, 6);
+  ctx.fillRect(px+17, py+24+bob, 7, 6);
+  ctx.globalAlpha = 1;
+}
+
+function drawParticles() {
+  for (let i = particles.length-1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.life--;
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillRect(p.x-p.size/2, p.y-p.size/2, p.size, p.size);
+    ctx.globalAlpha = 1;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function drawMinimap() {
+  const map = maps[currentMap];
+  const mw = minimapCanvas.width, mh = minimapCanvas.height;
+  const tw = mw/COLS, th = mh/ROWS;
+  minimapCtx.fillStyle = '#000';
+  minimapCtx.fillRect(0, 0, mw, mh);
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const tile = map.data[y][x];
+      if (tile === TILES.WALL || tile === TILES.BOOKSHELF) minimapCtx.fillStyle = currentTheme.wall;
+      else if (tile === TILES.WATER) minimapCtx.fillStyle = currentTheme.water;
+      else if (tile === TILES.LAVA) minimapCtx.fillStyle = '#ff4400';
+      else if (tile === TILES.ICE) minimapCtx.fillStyle = '#a0d8f0';
+      else if (tile === TILES.DOOR) minimapCtx.fillStyle = '#ffaa00';
+      else if (tile === TILES.SEAL) minimapCtx.fillStyle = '#8800cc';
+      else if (tile === TILES.SEALED_DOOR) minimapCtx.fillStyle = '#ff0066';
+      else minimapCtx.fillStyle = currentTheme.floor;
+      minimapCtx.fillRect(x*tw, y*th, tw, th);
+    }
+  }
+  minimapCtx.fillStyle = '#ff0';
+  minimapCtx.fillRect(player.x*tw, player.y*th, tw+1, th+1);
+}
+
+// ============================================================
+//  🔄 게임 루프
+// ============================================================
+
+function update() {
+  if (!gameStarted || dialogActive || inventoryOpen || codexOpen || gameEnded) return;
+  if (player.iframeTick > 0) player.iframeTick--;
+  updateBuffs();
+  const map = maps[currentMap];
+
+  if (player.sliding) {
+    let sdx=0,sdy=0;
+    if(player.slideDir==='up')sdy=-1;if(player.slideDir==='down')sdy=1;
+    if(player.slideDir==='left')sdx=-1;if(player.slideDir==='right')sdx=1;
+    if(isBlocked(currentMap,player.x+sdx,player.y+sdy)){player.sliding=false;}
+    else{
+      player.px+=sdx*4;player.py+=sdy*4;
+      player.x=Math.round(player.px/TILE);player.y=Math.round(player.py/TILE);
+      if(map.data[player.y]&&map.data[player.y][player.x]!==TILES.ICE) player.sliding=false;
+    }
+    checkDoors(map);return;
+  }
+
+  let dx=0,dy=0;
+  const sprint=keys['shift']?SPRINT_MULT:1;
+  const speedMult=hasBuff('speedUp')?player.buffs.speedUp.value:1;
+  const slowMult=hasBuff('slow')?(1-player.buffs.slow.value):1;
+
+  let up=keys['arrowup']||keys['w']||keys['up'];
+  let down=keys['arrowdown']||keys['s']||keys['down'];
+  let left=keys['arrowleft']||keys['a']||keys['left'];
+  let right=keys['arrowright']||keys['d']||keys['right'];
+  if(hasBuff('confusion')){[up,down]=[down,up];[left,right]=[right,left];}
+
+  if(up){dy=-1;player.dir='up';}
+  if(down){dy=1;player.dir='down';}
+  if(left){dx=-1;player.dir='left';}
+  if(right){dx=1;player.dir='right';}
+
+  player.moving=(dx!==0||dy!==0);
+  if(player.moving){
+    const speed=SPEED*sprint*speedMult*slowMult;
+    if(dx!==0){const cx=Math.round((player.px+dx*speed)/TILE);if(!isBlocked(currentMap,cx,player.y)){player.px+=dx*speed;player.x=Math.round(player.px/TILE);}}
+    if(dy!==0){const cy=Math.round((player.py+dy*speed)/TILE);if(!isBlocked(currentMap,player.x,cy)){player.py+=dy*speed;player.y=Math.round(player.py/TILE);}}
+
+    const curTile=map.data[player.y]?map.data[player.y][player.x]:-1;
+    if(curTile===TILES.LAVA&&!hasBuff('shield')) takeDamage(10);
+    if(curTile===TILES.ENEMY){const ed=(map.enemies||[]).find(e=>e.x===player.x&&e.y===player.y);takeDamage(ed?ed.damage:15);}
+    if(curTile===TILES.TRAP){const td=(map.traps||[]).find(t=>t.x===player.x&&t.y===player.y);if(td)triggerTrap(td.type);}
+    if(curTile===TILES.ICE){player.sliding=true;player.slideDir=player.dir;player.px=player.x*TILE;player.py=player.y*TILE;}
+    checkDoors(map);
+    if(keys['shift']&&Math.random()<0.3) spawnParticles(player.px+16,player.py+30,'rgba(100,80,150,0.5)',1);
+  }
+}
+
+function checkDoors(map) {
+  let onDoor = false;
+  for (const door of (map.doors || [])) {
+    if (player.x === door.x && player.y === door.y) {
+      onDoor = true;
+      if (!doorCooldown) {
+        transitionMap(door);
+        return;
+      }
+    }
+  }
+  if (!onDoor && doorCooldown) doorCooldown = false;
+}
+
+function render() {
+  if (gameEnded) return;
+  const map = maps[currentMap];
+  ctx.fillStyle = '#0e0e1a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      drawTile(x, y, map.data[y][x]);
+    }
+  }
+  for (const chest of (map.chests || [])) drawChest(chest);
+  for (const npc of (map.npcs || [])) drawNPC(npc);
+  drawPlayer();
+  drawParticles();
+
+  if (dialogActive && currentDialog) {
+    dialogTimer++;
+    if (dialogTimer % 2 === 0 && dialogCharIndex < currentDialog[dialogIndex].length) dialogCharIndex++;
+    document.getElementById('dialog-text').textContent = currentDialog[dialogIndex].substring(0, dialogCharIndex);
+  }
+  drawMinimap();
+
+  // 암흑 디버프: 시야 제한
+  if (darknessActive) {
+    ctx.fillStyle = 'rgba(0,0,0,0.85)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'destination-out';
+    const grd = ctx.createRadialGradient(player.px+16, player.py+16, 20, player.px+16, player.py+16, 80);
+    grd.addColorStop(0, 'rgba(0,0,0,1)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(player.px-80, player.py-80, 192, 192);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}
+
+function gameLoop() {
+  animTimer++;
+  update();
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+loadMap('map1_start');
+gameLoop();
+</script>
+</body>
+</html>
